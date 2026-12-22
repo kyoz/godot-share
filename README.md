@@ -49,19 +49,72 @@ Supports Godot 3 & 4.
 
 # Installation
 
-## Android
+Download the plugin from [Releases](https://github.com/kyoz/godot-share/releases). Choose the files that match your Godot version:
 
-Download the [Android plugin](https://github.com/kyoz/godot-share/releases) (match your Godot version), and extract them to `your_project/android/plugins`
+- `android-template-<godot version>.zip` for Android
+- `ios-template-<godot version>.zip` for iOS
 
-Enable `Share` plugin in your android export preset.
+Then follow the guide for your version: [Godot 4.2+](#godot-42) or [Godot 3.x, 4.0, 4.1](#godot-3x-40-41).
 
-*Note*: You must [use custom build](https://docs.godotengine.org/en/stable/tutorials/export/android_custom_build.html) for Android to use plugins.
+## Godot 4.2+
 
-## iOS
+### Android
 
-Download the [iOS plugin](https://github.com/kyoz/godot-share/releases) (match your Godot version), and extract them to `ios/plugins`
+1. Extract the Android zip to the root folder of your project (where `project.godot` is).
+2. Open `Project > Project Settings > Plugins` and enable `Share`.
+3. Open `Project > Install Android Build Template...` and install it, if you haven't yet.
+4. Open `Project > Export...`, select your Android preset and enable `Use Gradle Build`.
 
-Enable `Share` plugin in your iOS export preset.
+> **Upgrading from an old version?** Remove `Share.gdap` and `share-release.aar` from `android/plugins` first, or the build can fail because of duplicate classes. Your code stays the same, but update the autoload file and the iOS plugin together, because `saveImageToGallery()` on iOS changed a bit.
+
+### iOS
+
+1. Extract the iOS zip to `ios/plugins` in your project.
+2. Open `Project > Export...`, select your iOS preset and enable `Share` in the `Plugins` section.
+
+### Autoload
+
+1. Download [Share.gd](./autoload/godot_4/Share.gd) and put it in your project, for example `autoload/Share.gd`.
+2. Open `Project > Project Settings > Globals > Autoload` (or the `Autoload` tab on older versions) and add it with the name `Share`.
+
+Your project should look like this:
+
+```
+your_project/
+├── addons/
+│   └── share/
+│       ├── share-release.aar
+│       ├── share_export_plugin.gd
+│       └── plugin.cfg
+├── autoload/
+│   └── Share.gd
+├── ios/
+│   └── plugins/
+│       └── share/
+│           ├── share.debug.a
+│           ├── share.gdip
+│           └── share.release.a
+└── project.godot
+```
+
+Now go to [Usage](#usage).
+
+## Godot 3.x, 4.0, 4.1
+
+### Android
+
+1. Install the Android build template, and enable the [custom/Gradle build](https://docs.godotengine.org/en/stable/tutorials/export/android_gradle_build.html) in your Android export preset.
+2. Extract the Android zip to `android/plugins` in your project.
+3. In your Android export preset, enable the `Share` plugin.
+
+### iOS
+
+1. Extract the iOS zip to `ios/plugins` in your project.
+2. Enable the `Share` plugin in your iOS export preset.
+
+### Autoload
+
+Download the autoload file for [Godot 3](./autoload/godot_3/Share.gd) or [Godot 4](./autoload/godot_4/Share.gd), then add it to your project's Autoload list with the name `Share`.
 
 # Usage
 
@@ -81,7 +134,7 @@ Share.shareImage(image_path, title, subject, content)
 Share.connect("on_error", self, "_on_error")
 
 # Godot 4
-LocalNotification.on_error.connect(_on_error)
+Share.on_error.connect(_on_error)
 ```
 
 "Why do I have to call `init()`?"  
@@ -131,7 +184,7 @@ For example, on some Android phones, there will be no need to ask for permission
 
 ```gdscript
 signal on_error(error_code)  # something's gone wrong, returning error_code
-signal on_saved_to_gallery() # emits when `saveImageToGallery()` has completed
+signal on_saved_to_gallery() # emits when the image is really saved, `on_error` if not
 ```
 
 ## Error Codes
@@ -142,11 +195,11 @@ This rarely happens. Might be because you shared a captured image when the game 
 
 > `ERROR_SAVE_TO_GALLERY`
 
-Might happen if the image was damaged or user's device has run out of storage.
+Might happen if the image was damaged, user's device has run out of storage, or the user didn't allow to add photos (iOS).
 
 > `ERROR_IMAGE_FILE`
 
-The shared image was damaged. Rarely happens.
+The shared image was damaged, not found or not inside your `User Data Folder`. Rarely happens.
 
 > `ERROR_UNKNOWN`
 

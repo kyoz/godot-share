@@ -7,17 +7,57 @@
 
 #ifdef VERSION_4_0
 #include "core/object/class_db.h"
-// #include "platform/ios/app_delegate.h"
-#import <UIKit/UIKit.h>
 #else
 #include "core/class_db.h"
-#include "platform/iphone/app_delegate.h"
 #endif
+
+#import <UIKit/UIKit.h>
 
 #include "share.h"
 #include "image_saver.h"
 
 Share *Share::instance = NULL;
+
+static NSString *to_ns_string(const String &text) {
+    NSString *result = [NSString stringWithUTF8String:text.utf8().get_data()];
+    return result != nil ? result : @"";
+}
+
+static void present_share_sheet(NSArray *items, NSString *title, NSString *subject) {
+    // UI must run on the main thread
+    dispatch_async(dispatch_get_main_queue(), ^{
+        UIViewController *controller = get_top_view_controller();
+
+        if (controller == nil) {
+            NSLog(@"[GodotShare] Could not find rootViewController!");
+            if (Share::get_singleton()) {
+                Share::get_singleton()->emit_signal("share_error", "ERROR_UNKNOWN");
+            }
+            return;
+        }
+
+        UIActivityViewController *avc = [[UIActivityViewController alloc] initWithActivityItems:items applicationActivities:nil];
+
+        // Used by some apps, like Mail, Notes...
+        if (subject.length > 0) {
+            [avc setValue:subject forKey:@"subject"];
+        }
+
+        if (title.length > 0 && ![title isEqualToString:subject]) {
+            [avc setValue:title forKey:@"title"];
+        }
+
+        // iPad needs a popover (or it will crash), show it at the center of the screen
+        if (UIDevice.currentDevice.userInterfaceIdiom != UIUserInterfaceIdiomPhone) {
+            avc.modalPresentationStyle = UIModalPresentationPopover;
+            avc.popoverPresentationController.sourceView = controller.view;
+            avc.popoverPresentationController.sourceRect = CGRectMake(CGRectGetMidX(controller.view.bounds), CGRectGetMidY(controller.view.bounds), 0, 0);
+            avc.popoverPresentationController.permittedArrowDirections = UIPopoverArrowDirection(0);
+        }
+
+        [controller presentViewController:avc animated:YES completion:nil];
+    });
+}
 
 Share::Share() {
     instance = this;
@@ -48,37 +88,13 @@ void Share::_bind_methods() {
 void Share::shareText(const String &title, const String &subject, const String &content) {
     NSLog(@"[GodotShare] called shareText()");
 
-    UIViewController *root_controller = [[UIApplication sharedApplication] delegate].window.rootViewController;
-    
-    NSString * shareMessage = [NSString stringWithCString:content.utf8().get_data() encoding:NSUTF8StringEncoding];
-    
-    NSArray * shareItems = @[shareMessage];
-    
-    UIActivityViewController * avc = [[UIActivityViewController alloc] initWithActivityItems:shareItems applicationActivities:nil];
-    // iPhone
-    if (UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone) {
-        [root_controller presentViewController:avc animated:YES completion:nil];
-    }
-    // iPad
-    else {
-        avc.modalPresentationStyle = UIModalPresentationPopover;
-        avc.popoverPresentationController.sourceView = root_controller.view;
-        avc.popoverPresentationController.sourceRect = CGRectMake(CGRectGetMidX(root_controller.view.bounds), CGRectGetMidY(root_controller.view.bounds),0,0);
-        avc.popoverPresentationController.permittedArrowDirections = UIPopoverArrowDirection(0);
-        [root_controller presentViewController:avc animated:YES completion:nil];
-    }
+    present_share_sheet(@[to_ns_string(content)], to_ns_string(title), to_ns_string(subject));
 }
 
 void Share::shareImage(const String &image_path, const String &title, const String &subject, const String &content) {
     NSLog(@"[GodotShare] called shareImage()");
-    
-    // 1. Chuyển đổi toàn bộ string từ Godot sang NSString
-    NSString *shareMessage = [NSString stringWithCString:content.utf8().get_data() encoding:NSUTF8StringEncoding];
-    NSString *shareTitle   = [NSString stringWithCString:title.utf8().get_data() encoding:NSUTF8StringEncoding];
-    NSString *shareSubject = [NSString stringWithCString:subject.utf8().get_data() encoding:NSUTF8StringEncoding];
-    NSString *imagePath   = [NSString stringWithCString:image_path.utf8().get_data() encoding:NSUTF8StringEncoding];
-    
-    // 2. Load ảnh từ path
+
+    NSString *imagePath = to_ns_string(image_path);
     UIImage *image = [UIImage imageWithContentsOfFile:imagePath];
 
     if (image == nil) {
@@ -87,66 +103,7 @@ void Share::shareImage(const String &image_path, const String &title, const Stri
         return;
     }
 
-    // 3. Đẩy việc hiển thị UI lên Main Thread để tránh crash
-    dispatch_async(dispatch_get_main_queue(), ^{
-        UIWindow *window = nil;
-        
-        // Lấy Window chuẩn cho iOS 13+ và Fallback cho máy cổ (iPhone 5S)
-        if (@available(iOS 13.0, *)) {
-            for (UIScene* scene in UIApplication.sharedApplication.connectedScenes) {
-                if (scene.activationState == UISceneActivationStateForegroundActive && [scene isKindOfClass:[UIWindowScene class]]) {
-                    window = ((UIWindowScene *)scene).windows.firstObject;
-                    break;
-                }
-            }
-        }
-        
-        if (!window) {
-            window = [UIApplication sharedApplication].keyWindow;
-        }
-
-        if (!window || !window.rootViewController) {
-            NSLog(@"[GodotShare] Could not find rootViewController!");
-            return;
-        }
-
-        UIViewController *root_controller = window.rootViewController;
-        
-        // Tìm Controller đang hiển thị trên cùng (tránh bị đè bởi popup khác)
-        while (root_controller.presentedViewController) {
-            root_controller = root_controller.presentedViewController;
-        }
-
-        // 4. Chuẩn bị các item để share
-        // Thường shareItems gồm Message và Image là đủ cho hầu hết các App
-        NSArray *shareItems = @[shareMessage, image];
-        
-        UIActivityViewController *avc = [[UIActivityViewController alloc] initWithActivityItems:shareItems applicationActivities:nil];
-
-        // 5. Gán Title và Subject (Cực kỳ quan trọng khi share qua Email/Notes)
-        if (shareSubject.length > 0) {
-            [avc setValue:shareSubject forKey:@"subject"];
-        }
-        
-        // Nếu title khác subject thì có thể dùng title làm tiêu đề chung
-        if (shareTitle.length > 0 && ![shareTitle isEqualToString:shareSubject]) {
-            // Một số app dùng key "title", một số dùng "header"
-            [avc setValue:shareTitle forKey:@"title"];
-        }
-
-        // 6. Hiển thị bảng Share
-        if (UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone) {
-            // iPhone hiện từ dưới lên
-            [root_controller presentViewController:avc animated:YES completion:nil];
-        } else {
-            // iPad hiện dạng Popover ở giữa màn hình (tránh crash)
-            avc.modalPresentationStyle = UIModalPresentationPopover;
-            avc.popoverPresentationController.sourceView = root_controller.view;
-            avc.popoverPresentationController.sourceRect = CGRectMake(CGRectGetMidX(root_controller.view.bounds), CGRectGetMidY(root_controller.view.bounds), 0, 0);
-            avc.popoverPresentationController.permittedArrowDirections = 0; // Không hiện mũi tên chỉ trỏ
-            [root_controller presentViewController:avc animated:YES completion:nil];
-        }
-    });
+    present_share_sheet(@[to_ns_string(content), image], to_ns_string(title), to_ns_string(subject));
 }
 
 void Share::saveImageToGallery(const String &image_path) {

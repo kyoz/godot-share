@@ -1,6 +1,6 @@
 package vn.kyoz.godot.share;
 
-import android.support.v4.content.FileProvider;
+import androidx.core.content.FileProvider;
 
-public class ShareFileProvider extends FileProvider{
+public class ShareFileProvider extends FileProvider {
 }

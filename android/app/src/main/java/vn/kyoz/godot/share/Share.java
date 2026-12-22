@@ -6,7 +6,6 @@ import android.net.Uri;
 import android.util.Log;
 
 import androidx.annotation.NonNull;
-import androidx.collection.ArraySet;
 
 import org.godotengine.godot.Godot;
 import org.godotengine.godot.plugin.GodotPlugin;
@@ -14,30 +13,29 @@ import org.godotengine.godot.plugin.SignalInfo;
 import org.godotengine.godot.plugin.UsedByGodot;
 
 import java.io.File;
+import java.util.HashSet;
 import java.util.Set;
 
 public class Share extends GodotPlugin {
     private static final String TAG = "GodotShare";
-    private Activity activity;
 
     public Share(Godot godot) {
         super(godot);
-        activity = getActivity();
     }
 
     @NonNull
     @Override
     public String getPluginName() {
-        return getClass().getSimpleName();
+        return "Share";
     }
 
 
     @NonNull
     @Override
     public Set<SignalInfo> getPluginSignals() {
-        Set<SignalInfo> signals = new ArraySet<>();
+        Set<SignalInfo> signals = new HashSet<>();
 
-        signals.add(new SignalInfo("share_error", String. class));
+        signals.add(new SignalInfo("share_error", String.class));
 
         return signals;
     }
@@ -49,21 +47,30 @@ public class Share extends GodotPlugin {
         shareIntent.setType("text/plain");
         shareIntent.putExtra(Intent.EXTRA_SUBJECT, subject);
         shareIntent.putExtra(Intent.EXTRA_TEXT, content);
-        activity.startActivity(Intent.createChooser(shareIntent, title));
+        openChooser(shareIntent, title);
     }
 
     @UsedByGodot
     public void shareImage(String image_path, String title, String subject, String content) {
-        Log.d(TAG, "called sharePic()");
-        File file = new File(image_path);
-        Uri uri;
+        Log.d(TAG, "called shareImage()");
+        Activity activity = getActivity();
+        if (activity == null) {
+            emitError("ERROR_UNKNOWN", null);
+            return;
+        }
 
+        File file = new File(image_path);
+        if (!file.isFile()) {
+            emitError("ERROR_IMAGE_FILE", null);
+            return;
+        }
+
+        Uri uri;
         try {
             uri = ShareFileProvider.getUriForFile(activity, activity.getPackageName(), file);
-        } catch (IllegalArgumentException e) {
-            Log.e(TAG, "ERROR_IMAGE_FILE");
-            Log.e(TAG, e.getMessage());
-            emitSignal("share_error", "ERROR_IMAGE_FILE");
+        } catch (Exception e) {
+            // The image must be inside the user data folder
+            emitError("ERROR_IMAGE_FILE", e);
             return;
         }
 
@@ -73,6 +80,25 @@ public class Share extends GodotPlugin {
         shareIntent.putExtra(Intent.EXTRA_SUBJECT, subject);
         shareIntent.putExtra(Intent.EXTRA_TEXT, content);
         shareIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        activity.startActivity(Intent.createChooser(shareIntent, title));
+        openChooser(shareIntent, title);
+    }
+
+    private void openChooser(Intent shareIntent, String title) {
+        Activity activity = getActivity();
+        if (activity == null) {
+            emitError("ERROR_UNKNOWN", null);
+            return;
+        }
+
+        try {
+            activity.startActivity(Intent.createChooser(shareIntent, title));
+        } catch (Exception e) {
+            emitError("ERROR_UNKNOWN", e);
+        }
+    }
+
+    private void emitError(String errorCode, Exception e) {
+        Log.e(TAG, errorCode, e);
+        emitSignal("share_error", errorCode);
     }
 }

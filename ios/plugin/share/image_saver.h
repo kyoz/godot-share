@@ -9,6 +9,12 @@
 #define image_saver_h
 
 #import <Foundation/Foundation.h>
+#import <UIKit/UIKit.h>
+
+#include "share.h"
+
+// The view controller that is on top of the screen, nil if there is no window
+UIViewController *get_top_view_controller();
 
 @interface ImageSaver: NSObject
 

@@ -19,6 +19,10 @@ config/icon="res://icon.png"
 
 Share="*res://autoload/Share.gd"
 
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/share/plugin.cfg")
+
 [display]
 
 window/size/viewport_width=720

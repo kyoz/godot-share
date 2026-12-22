@@ -7,3 +7,6 @@ android
 # iOS exported project
 exported/
 ios/plugins/
+
+# Built by scripts/android/build.sh
+*.aar

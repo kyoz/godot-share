@@ -15,7 +15,7 @@
 
 #include "share_module.h"
 
-Share * share;
+Share * share = nullptr;
 
 void register_share_types() {
     share = memnew(Share);
@@ -25,5 +25,6 @@ void register_share_types() {
 void unregister_share_types() {
     if (share) {
         memdelete(share);
+        share = nullptr;
     }
 }

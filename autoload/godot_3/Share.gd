@@ -3,26 +3,32 @@ extends Node
 signal on_error(error_code)
 signal on_saved_to_gallery()
 
-var share = null
+var share: Object = null
 
-var is_capturing = false
-var is_bellow_android_11 = false
-var gallery_image_dir
+var is_capturing: bool = false
+var is_bellow_android_11: bool = false
+var gallery_image_dir: String = ""
 
 # Change this to _ready() if you want automatically init
-func init():
+func init() -> void:
+	if share:
+		return
+	
 	if Engine.has_singleton("Share"):
 		share = Engine.get_singleton("Share")
 		init_signals()
 		init_android_gallery_image_dir()
 
 
-func init_signals():
+func init_signals() -> void:
 	share.connect("share_error", self, "_on_error")
+	
+	if OS.get_name() == "iOS":
+		share.connect("saved_to_gallery", self, "_on_saved_to_gallery")
 
 
-func init_android_gallery_image_dir():
-	var os_version = get_os_version()
+func init_android_gallery_image_dir() -> void:
+	var os_version: float = get_os_version()
 	
 	if os_version > 0 and os_version < 11:
 		is_bellow_android_11 = true
@@ -31,11 +37,15 @@ func init_android_gallery_image_dir():
 		gallery_image_dir = OS.get_system_dir(OS.SYSTEM_DIR_DOWNLOADS) + "/"
 
 
-func _on_error(error_code):
+func _on_error(error_code: String) -> void:
 	emit_signal("on_error", error_code)
 
 
-func shareText(title, subject, content):
+func _on_saved_to_gallery() -> void:
+	emit_signal("on_saved_to_gallery")
+
+
+func shareText(title: String, subject: String, content: String) -> void:
 	if not share:
 		not_found_plugin()
 		return
@@ -43,7 +53,7 @@ func shareText(title, subject, content):
 	share.shareText(title, subject, content)
 
 
-func shareImage(image_path, title, subject, content):
+func shareImage(image_path: String, title: String, subject: String, content: String) -> void:
 	if not share:
 		not_found_plugin()
 		return
@@ -51,7 +61,7 @@ func shareImage(image_path, title, subject, content):
 	share.shareImage(image_path, title, subject, content)
 
 
-func shareCapturedScreen(title, subject, content):
+func shareCapturedScreen(title: String, subject: String, content: String) -> void:
 	if is_capturing:
 		return
 	
@@ -64,14 +74,14 @@ func shareCapturedScreen(title, subject, content):
 	yield(get_tree(), "idle_frame")
 
 	# Retrieve the captured image
-	var img = get_viewport().get_texture().get_data()
+	var img: Image = get_viewport().get_texture().get_data()
 	
 	# Flip it on the y-axis (because it's flipped).
 	img.flip_y()
 	
 	# Save to storage
-	var save_path = OS.get_user_data_dir() + "/captured.png"
-	var task = img.save_png(save_path)
+	var save_path: String = OS.get_user_data_dir() + "/captured.png"
+	var task: int = img.save_png(save_path)
 	
 	if task == OK:
 		shareImage(save_path, title, subject, content)
@@ -81,36 +91,41 @@ func shareCapturedScreen(title, subject, content):
 	is_capturing = false
 
 
-func saveImageToGallery(image_path):
+func saveImageToGallery(image_path: String) -> void:
+	if not share:
+		not_found_plugin()
+		return
+	
 	if OS.get_name() == "iOS":
+		# Will emit "on_saved_to_gallery" or "on_error" when it is done
 		share.saveImageToGallery(image_path)
-		emit_signal("on_saved_to_gallery")
 	else:
 		saveImageToGalleryAndroid(image_path)
 
-func saveImageToGalleryAndroid(image_path):
+
+func saveImageToGalleryAndroid(image_path: String) -> void:
 	if is_bellow_android_11:
 		if not (OS.get_granted_permissions() as Array).has("android.permission.WRITE_EXTERNAL_STORAGE"):
-			var _o = OS.request_permissions()
+			var _o: bool = OS.request_permissions()
 			return
 	
 	# Check if Picture dir exist
-	var directory = Directory.new( )
+	var directory: Directory = Directory.new()
 	if not directory.dir_exists(gallery_image_dir):
 		directory.make_dir_recursive(gallery_image_dir)
 	
 	# Save to storage
-	var image = Image.new()
-	var error = image.load(image_path)
+	var image: Image = Image.new()
+	var error: int = image.load(image_path)
 	
 	if error != OK:
 		emit_signal("on_error", "ERROR_SAVE_TO_GALLERY")
 		return
 
-	var texture = ImageTexture.new()
+	var texture: ImageTexture = ImageTexture.new()
 	texture.create_from_image(image)
 
-	var task = texture.get_data().save_png(gallery_image_dir + \
+	var task: int = texture.get_data().save_png(gallery_image_dir + \
 		remove_invalid_characters(ProjectSettings.get_setting("application/config/name")) + \
 		str(Time.get_unix_time_from_system()) + ".png")
 	
@@ -123,20 +138,22 @@ func saveImageToGalleryAndroid(image_path):
 
 # UTILS ========================================================================
 
-func get_os_version():
-	var out = []
-	var _o = OS.execute("getprop", ["ro.build.version.release"], true, out)
-	var version = float(str(out[0]))
+func get_os_version() -> float:
+	if OS.get_name() != "Android":
+		return 0.0
 	
-	if typeof(version) != TYPE_REAL:
-		return 0
-		
-	return version
+	var out: Array = []
+	var _o: int = OS.execute("getprop", ["ro.build.version.release"], true, out)
+	
+	if out.empty():
+		return 0.0
+	
+	return float(str(out[0]))
 
 
-func remove_invalid_characters(_string):
-	var string = _string
-	var invalid_chars = "=:/\\?*\"|%<>"
+func remove_invalid_characters(_string: String) -> String:
+	var string: String = _string
+	var invalid_chars: String = "=:/\\?*\"|%<>"
 	
 	for c in invalid_chars:
 		string = string.replace(c, "")
@@ -146,5 +163,5 @@ func remove_invalid_characters(_string):
 	return string
 
 
-func not_found_plugin():
-	print('[Share] Not found plugin. Please ensure that you checked Rating plugin in the export template')
+func not_found_plugin() -> void:
+	print('[Share] Not found plugin. Please ensure that you checked Share plugin in the export template')
