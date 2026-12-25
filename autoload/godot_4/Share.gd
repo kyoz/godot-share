@@ -140,7 +140,11 @@ func get_os_version() -> float:
 	if OS.get_name() != "Android":
 		return 0.0
 	
-	return OS.get_version().to_float()
+	# Don't use OS.get_version(), it returns the SDK (28 for Android 9) or the version of the custom ROM
+	var out: Array = []
+	OS.execute("getprop", ["ro.build.version.release"], out)
+	
+	return str(out[0]).to_float() if not out.is_empty() else 0.0
 
 
 func remove_invalid_characters(_string: String) -> String:
